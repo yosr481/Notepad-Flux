@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-01
+
+### Changed
+
+- Export, PDF and Print use the newer markdown converter (marked 18), which fixes several edge cases in lists, code fences and block quotes. Links in angle brackets and callouts export the same as the editor shows them.
+
 ## [2.1.1] — 2026-12-01
 
 ### Changed
