@@ -12,6 +12,9 @@ import { linkPreview } from '../linkPreview';
 import { livePreview } from '../livePreview';
 import { linkHandler, linkKind, linkTooltipInfo } from '../linkHandler';
 
+// jsdom has no layout: CodeMirror 6.44's hover path (coordsForChar) calls Range#getClientRects, which jsdom lacks.
+if (!Range.prototype.getClientRects) Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: function* () {} });
+
 // Spec: Docs/internal/b18-b19-spec.md "T2" (Yossi's policy 2026-11-25).
 //
 // PINNED API (writer must export these from linkHandler.js):
