@@ -251,7 +251,7 @@ describe('multi-range and spanning selections', () => {
         s = check(s, sel([P.em, P.link]), 'grow');
         s = check(s, sel([P.em, P.refLink]), 'grow more');
         s = check(s, sel([P.em, P.strike]), 'shrink');
-        s = check(s, sel([P.em, P.em + 2]), 'shrink to one block');
+        check(s, sel([P.em, P.em + 2]), 'shrink to one block');
     });
     it('select-all then collapse', () => {
         let s = mkState(DOC, exts, P.em);
