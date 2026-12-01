@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-01
+
+### Changed
+
+- Updated React to 19.3, the CodeMirror editor view to 6.44, DOMPurify to 3.5.0 (security fixes) and smaller libraries. No change in how the app looks or behaves.
+
 ## [2.1.0] — 2026-12-01
 
 ### Added
