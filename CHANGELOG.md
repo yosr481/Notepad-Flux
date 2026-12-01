@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-01
+
 ### Added
 
 - Links to headings like `[Lists](#lists)` now work: Ctrl/Cmd+click jumps to the heading in the editor, and exported HTML, PDF and Print jump too.
