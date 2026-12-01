@@ -14,7 +14,9 @@ const calloutExtension = (mark, expandFolds) => ({
             if (!bq) return false;
             const para = bq.tokens[0];
             if (para?.type !== 'paragraph') return bq;
-            const scan = scanCallout(para.text.split('\n', 1)[0]);
+            // Same rule as the editor (callouts.js findCallouts): the quote's first source line after `>` and at most
+            // one space or tab. Not para.text: marked 18 keeps a tab's leftover columns there (`>\t[!x]` -> "  [!x]").
+            const scan = scanCallout(bq.raw.split('\n', 1)[0].replace(/^ {0,3}>[ \t]?/, ''));
             if (!scan) return bq;
             // The paragraph was queued for inline lexing as a whole; re-queue its body and the title separately.
             const queue = this.lexer.inlineQueue;

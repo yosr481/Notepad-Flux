@@ -494,6 +494,7 @@ describe('renderMarkdownHtml callouts: editor/export parity', () => {
         'callouts in list items': '- a\n\n  > [!info] x\n  > y\n- > [!danger] z\n  > w\n\n1. one\n\n   > [!quote] q',
         'look-alikes that are not callouts': '> first\n> [!note] second\n\n> text [!note]\n\n> \\[!note] esc\n\n```\n> [!note] code\n```\n\n[!note] bare\n\n> [! note] space',
         'tab after the quote marker': '>\t[!warning]\n>\tbody\n\n>\t[!tip]- t\n>\tb',
+        'blanks after the quote marker': '>  [!note] two spaces\n\n>\t [!note] tab then space\n\n>\t[!tip] tab only\n\n>\n> [!note] header on second line',
         'two callouts plus plain quote': '> [!example] a\n\n> plain\n\n> [!success] b\n> c',
         'header-only, hebrew, upper, long type': `> [!faq]\n\n> [!note] כותרת\n> גוף\n\n> [!CAUTION]-\n\n> [!${'a'.repeat(51)}] too long\n\n> [!${'b'.repeat(50)}] ok`,
     };
@@ -502,6 +503,12 @@ describe('renderMarkdownHtml callouts: editor/export parity', () => {
         const expected = editorCallouts(doc);
         const d = await render(doc);
         expect(callouts(d).map(canonicalOf)).toEqual(expected);
+    });
+
+    it('two spaces after the quote marker render as a plain blockquote, not a callout', async () => {
+        const d = await render('>  [!note] x');
+        expect(callouts(d)).toEqual([]);
+        expect(d.querySelector('blockquote').textContent).toContain('[!note] x');
     });
 
     it('the parity docs actually contain callouts (guard against a vacuous pass)', () => {

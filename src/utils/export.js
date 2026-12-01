@@ -10,6 +10,7 @@ import { createCallouts } from './exportCallouts';
 import { createMermaid } from './exportMermaid';
 import { scanFrontMatter } from '../extensions/frontMatterSyntax';
 import { createSlugger } from '../extensions/headingSlug';
+import { autolinkHref } from '../extensions/linkDefs';
 import calloutCss from '../styles/calloutExport.css?raw';
 import baseCss from '../styles/exportBase.css?raw';
 
@@ -29,6 +30,17 @@ const tableAlign = {
         tablecell({ tokens, header, align }) {
             const tag = header ? 'th' : 'td';
             return `<${tag}${align ? ` class="align-${align}"` : ''}>${this.parser.parseInline(tokens)}</${tag}>\n`;
+        },
+    },
+};
+
+// `<…>` autolinks take the editor's href (entities decoded, backslash kept as %5C): marked 18 keeps entities literal.
+// Renderer, not walkTokens: renderMarkdownHtml runs lexer + parser, and only parse() walks tokens. `false` = marked's own link.
+const autolinks = {
+    renderer: {
+        link(t) {
+            if (t.raw.startsWith('<')) t.href = autolinkHref(t.raw.slice(1, -1));
+            return false;
         },
     },
 };
@@ -61,7 +73,7 @@ export const renderMarkdownHtml = async (markdown, options = {}) => {
         },
     };
     // marked tries the last-registered inline extension first: footnotes must come after subSup so `^[note]` stays a footnote.
-    const m = new Marked(tableAlign, headingIds, math.extension, highlightExtension, subSupExtension, emojiExtension, footnotes.extension, callouts.extension, mermaid.extension);
+    const m = new Marked(tableAlign, autolinks, headingIds, math.extension, highlightExtension, subSupExtension, emojiExtension, footnotes.extension, callouts.extension, mermaid.extension);
     const bodyHtml = m.parser(m.lexer(body));
     inBody = false;
     const html = sanitizeHTML(footnotes.appendSection(m, bodyHtml));
