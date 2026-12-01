@@ -14,7 +14,9 @@ const calloutExtension = (mark, expandFolds) => ({
             if (!bq) return false;
             const para = bq.tokens[0];
             if (para?.type !== 'paragraph') return bq;
-            const scan = scanCallout(para.text.split('\n', 1)[0]);
+            // Leading blanks of a paragraph don't count (the editor scans from the paragraph's start); marked 18 keeps
+            // them after a `>\t` marker.
+            const scan = scanCallout(para.text.split('\n', 1)[0].replace(/^[ \t]+/, ''));
             if (!scan) return bq;
             // The paragraph was queued for inline lexing as a whole; re-queue its body and the title separately.
             const queue = this.lexer.inlineQueue;
