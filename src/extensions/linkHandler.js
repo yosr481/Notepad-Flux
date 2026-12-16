@@ -72,7 +72,7 @@ export const linkKind = (url) => {
 };
 
 // One place for the open-URL rule: http/https/mailto open, `#x` jumps, relative is inert, other schemes warn.
-const openLink = (view, url) => {
+export const openLink = (view, url) => {
     const kind = linkKind(url);
     if (kind === "heading") jumpToHeading(view, url.slice(1));
     else if (kind === "external") window.open(url, '_blank');

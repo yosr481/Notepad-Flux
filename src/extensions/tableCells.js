@@ -2,7 +2,7 @@ import { emojiFor } from "../utils/emojiTable";
 import { normalizeLabel } from "./linkDefs";
 import { mathSource } from "./mathSyntax";
 import { MathWidget } from "./mathPreview";
-import { isSafeExternalUrl } from "./linkHandler";
+import { linkKind } from "./linkHandler";
 import { resolveReference, normalizeDestination, autolinkHref, insideLinkLabel } from "./linkDefs";
 import { resolveFootnotes, FootnoteWidget } from "./footnotes";
 import { EmojiWidget } from "./emojiPreview";
@@ -217,10 +217,12 @@ export function appendParts(parent, parts, view) {
             case "sup": e = el("span", "cm-superscript"); break;
             case "a":
                 e = el("a", "cm-link");
-                if (isSafeExternalUrl(p.href)) {
+                if (linkKind(p.href) === "external") {
                     e.setAttribute("href", p.href);
                     e.setAttribute("target", "_blank");
                     e.setAttribute("rel", "noopener noreferrer");
+                } else if (linkKind(p.href) === "heading") {
+                    e.dataset.heading = p.href; // no href: TableWidget jumps on Ctrl/Cmd+click, the browser must not navigate
                 }
                 break;
             default: e = el(p.k);
