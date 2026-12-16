@@ -203,3 +203,21 @@ without losing the "why".
   fresh TeX input jax (~0.8 ms) so `\newcommand` can't leak. Export swaps formula
   placeholders on the parsed DOM, not the string (a formula in image alt text broke out of
   the attribute). A click on a math widget puts the caret just inside the delimiter.
+
+## 2026-12-01 — marked 18 autolinks
+
+- **`<…>` autolink addresses decode entities in export, like the editor** (Yossi). marked 18
+  keeps them literal, so `autolinks` in `src/utils/export.js` sets the `href` through the
+  editor's `autolinkHref`. Only the address is decoded: the visible text stays as typed in
+  export, the editor and the footnote preview alike. BACKLOG B24 was closed on 2026-12-16
+  for that reason: the preview shows links without an address, so it had nothing to decode.
+
+## 2026-12-16 — dependency overrides
+
+- **`tar` is forced to 8 and `semver` to 7.8.6+** (under `electron-updater` and
+  `app-builder-lib`) through `overrides` in `package.json`. The parents still ask for
+  vulnerable ranges (`tar ^7.5.7`, `semver ~7.7.3`). `@electron/get` and `tiny-async-pool` under
+  `app-builder-lib` are pinned back to the semver majors they ask for (6 and 5). tar 8 needs
+  Node 22, which only matters for building. Drop each override once its parent's
+  own range reaches the fixed version.
+- **eslint 10 waits for its own round:** it is a major and needs `@eslint/js` 10 with it.

@@ -1,5 +1,6 @@
 import { WidgetType } from "@codemirror/view";
 import { tableDOM } from './tableCells';
+import { openLink } from './linkHandler';
 
 export class BulletWidget extends WidgetType {
     toDOM() {
@@ -82,7 +83,11 @@ export class TableWidget extends WidgetType {
         // Links open on Ctrl/Cmd+click only, like outside tables; a plain click edits the table.
         const opensLink = (e) => (e.ctrlKey || e.metaKey) && e.target.closest('a');
         div.addEventListener("click", (e) => {
-            if (e.target.closest('a') && !opensLink(e)) e.preventDefault();
+            const link = e.target.closest('a');
+            if (!link) return;
+            const { heading } = link.dataset;
+            if (heading || !opensLink(e)) e.preventDefault();
+            if (heading && opensLink(e)) openLink(view, heading);
         });
         div.addEventListener("mousedown", (e) => {
             if (opensLink(e)) return;

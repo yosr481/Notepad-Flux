@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated Electron to 45.7, the markdown converter (marked) to 18.4 and smaller libraries.
+
+### Fixed
+
+- Links to headings like `[Lists](#lists)` inside a table now jump to the heading on Ctrl/Cmd+click, as they already did outside tables.
+
+### Security
+
+- Updated the version parser used by the auto-updater, and the archive and process libraries used to build the app, to versions without known vulnerabilities.
+
 ## [2.1.2] — 2026-12-01
 
 ### Changed

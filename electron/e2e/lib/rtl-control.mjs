@@ -22,7 +22,12 @@ export async function stockCaretSequence(app, mode, presses = 22) {
     const seq = []
     for (let i = 0; i < presses; i++) { seq.push(await probe()); await page.keyboard.press('ArrowRight') }
     await page.close().catch(() => {})
-    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(w => { if (!w.isDestroyed() && /i\.html/.test(w.webContents.getURL())) w.destroy() }))
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach(w => {
+        // page.close() can leave the window alive with its webContents already destroyed; reading w.webContents then throws.
+        // That is the closing control window (main windows keep a live webContents), so destroy it too.
+        if (w.isDestroyed()) return
+        if (w.webContents.isDestroyed() || /i\.html/.test(w.webContents.getURL())) w.destroy()
+    }))
     await sleep(200)
     rmSync(dir, { recursive: true, force: true })
     return seq
