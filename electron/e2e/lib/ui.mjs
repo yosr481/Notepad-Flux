@@ -69,3 +69,59 @@ export async function closeViaX(app) {
 export const mainWindows = (app) => app.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows().map(w => ({ url: w.webContents.getURL(), visible: w.isVisible(), bg: w.getBackgroundColor() })))
 export const toastClear = (win) => waitFor(async () => (await toastText(win)).trim() === '', { timeout: 6000, what: 'toast to clear' }).catch(() => {})
+
+// ---- File > Recent. The submenu is pure CSS (:hover on the wrapper) and both menus fade in (animation + translateY),
+// so every step waits on the state it needs instead of assuming the previous mouse move has taken effect.
+const menuDump = (win) => win.evaluate(() => {
+    const vis = (e) => !!e && !!(e.offsetWidth || e.offsetHeight)
+    const rc = [...document.querySelectorAll('span')].find(s => s.textContent.trim() === 'Recent')?.getBoundingClientRect()
+    const hit = rc && document.elementFromPoint(rc.x + rc.width / 2, rc.y + rc.height / 2)
+    const sub = document.querySelector('[class*=submenu]:not([class*=submenuWrapper])')
+    return JSON.stringify({
+        fileMenuOpen: vis(document.querySelector('[class*=dropdown]')), recentSpan: !!rc, hitAtRecent: hit ? (hit.className + ':' + hit.textContent.slice(0, 20)) : null,
+        submenuDisplay: sub ? getComputedStyle(sub).display : 'no-element', submenuItems: sub ? [...sub.children].map(c => c.textContent.trim()) : null,
+        running: document.getAnimations().filter(a => a.playState === 'running').length, hasFocus: document.hasFocus(), visibility: document.visibilityState,
+        dialog: document.querySelector('[role=dialog]')?.innerText.slice(0, 80) ?? null, toast: [...document.querySelectorAll('[class*=toast]')].map(t => t.innerText).join('|').slice(0, 80),
+    })
+}).catch((e) => 'dump failed: ' + e.message)
+const SUBMENU = '[class*=submenu]:not([class*=submenuWrapper])'   // [class*=submenu] alone also matches the always-visible wrapper
+const animationsDone = (win, what) => waitFor(() => win.evaluate(() => document.getAnimations().every(a => a.playState !== 'running')), { timeout: 5000, every: 50, what })
+// File menu open, Recent hovered and its submenu showing. Idempotent: a File click toggles, so it only clicks when the menu is closed.
+export async function openRecentMenu(win, { timeout = 10000 } = {}) {
+    try {
+        const open = () => win.evaluate(() => [...document.querySelectorAll('[class*=dropdown]')].some(d => (d.offsetWidth || d.offsetHeight) && d.textContent.includes('Recent')))
+        if (!(await open())) {
+            await win.getByText('File', { exact: true }).first().click({ timeout })
+            await waitFor(open, { timeout, every: 50, what: 'File menu open' })
+        }
+        await animationsDone(win, 'File menu fade-in finished')   // else Recent is still moving under the pointer
+        await win.getByText('Recent', { exact: true }).hover({ timeout })
+        await win.locator(SUBMENU).locator('> div').first().waitFor({ state: 'visible', timeout })
+        await animationsDone(win, 'Recent submenu fade-in finished')
+    } catch (e) { throw new Error(`File > Recent did not open: ${String(e.message).split('\n')[0]} | state ${await menuDump(win)}`) }
+}
+export async function openRecent(win, name, { timeout = 10000 } = {}) {
+    await openRecentMenu(win, { timeout })
+    try { await win.locator(SUBMENU).locator(`text=${name}`).first().click({ timeout }) }
+    catch (e) { throw new Error(`click on Recent entry ${name} failed: ${String(e.message).split('\n').slice(0, 3).join(' ~ ')} | state ${await menuDump(win)}`) }
+}
+// Entries of the open File > Recent submenu, in order.
+export const recentNames = (win) => win.evaluate((sel) => [...document.querySelector(sel).children].map(c => c.textContent.trim()), SUBMENU)
+// Real-pointer path: from the centre of the "Recent" row to the centre of the first submenu entry, one pixel (along the longer axis)
+// per mouse event with a pause, the way a slow hand moves. Playwright's own hover/click jump in one event and never cross the strip
+// between the row and the submenu. Returns the pixels at which the submenu was no longer displayed (empty = it stayed open).
+export async function slowPointerIntoSubmenu(win, { pause = 12 } = {}) {
+    const g = await win.evaluate((sel) => {
+        const c = (e) => { const b = e.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } }
+        return { from: c(document.querySelector('[class*=submenuWrapper] > [class*=dropdownItem]')), to: c(document.querySelector(sel).firstElementChild) }
+    }, SUBMENU)
+    const n = Math.ceil(Math.max(Math.abs(g.to.x - g.from.x), Math.abs(g.to.y - g.from.y))), closed = []
+    await win.mouse.move(g.from.x, g.from.y); await sleep(pause)
+    for (let i = 1; i <= n; i++) {
+        const x = g.from.x + (g.to.x - g.from.x) * i / n, y = g.from.y + (g.to.y - g.from.y) * i / n
+        await win.mouse.move(x, y); await sleep(pause)
+        const d = await win.evaluate((sel) => getComputedStyle(document.querySelector(sel)).display, SUBMENU)
+        if (d === 'none') closed.push(Math.round(x) + ',' + Math.round(y))
+    }
+    return closed
+}
