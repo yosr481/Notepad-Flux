@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { EditorState } from '@codemirror/state';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { Subscript, Superscript } from '@lezer/markdown';
@@ -65,10 +66,9 @@ const views = [];
 const mkView = (doc, anchor = doc.length, extra = [linkHandler]) => {
     const parent = document.createElement('div');
     document.body.appendChild(parent);
-    const view = new EditorView({
-        state: EditorState.create({ doc, selection: { anchor }, extensions: [...appExtensions, ...extra] }),
-        parent,
-    });
+    const created = EditorState.create({ doc, selection: { anchor }, extensions: [...appExtensions, ...extra] });
+    ensureSyntaxTree(created, doc.length, 5000); // finish the time-sliced parse, then adopt it (see tip below)
+    const view = new EditorView({ state: created.update({}).state, parent });
     views.push(view);
     return view;
 };
@@ -184,7 +184,11 @@ describe('Ctrl/Cmd+click by link kind', () => {
 describe('linkTooltipInfo: text by link kind', () => {
     const REL = 'Relative link: opens only in exported files';
     const tip = (doc, needle, anchor = 0) => {
-        const state = EditorState.create({ doc, selection: { anchor }, extensions: appExtensions });
+        const created = EditorState.create({ doc, selection: { anchor }, extensions: appExtensions });
+        // create() parses within a 20 ms budget; under load the tree is partial and a reference definition below
+        // the link is not seen yet. Finish the parse and adopt it (same as selectionReuseHelpers.mkState).
+        ensureSyntaxTree(created, doc.length, 5000);
+        const state = created.update({}).state;
         return linkTooltipInfo(state, doc.indexOf(needle), 1);
     };
 

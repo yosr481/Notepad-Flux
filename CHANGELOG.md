@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Typing in large documents is faster: an edit now refreshes only the parts of the live preview it can affect.
+
 ### Fixed
 
 - A file opened while the saved tabs were still loading no longer disappears from File > Recent.

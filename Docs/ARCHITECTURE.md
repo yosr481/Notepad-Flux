@@ -161,7 +161,7 @@ public/
   - **`buildDecorations`**: Scans the document for markdown syntax (Bold, Italic, Headings, etc.).
     - **Cursor Detection**: Checks if the user's cursor (`state.selection`) overlaps with a syntax node.
     - **If Overlap**: Renders raw text (reveals syntax).
-  - doc/tree change rebuilds everything; selection-only moves re-decorate just the top-level blocks the old or new selection touches (line-widened).
+  - Updates re-decorate only the top-level blocks they can affect: on a doc/tree change, the run between the blocks the old and new syntax trees share before and after the edit, plus the last one or two blocks of the doc when the parser did not reuse them; and blocks the old or new selection touches (line-widened). Changed link definitions or footnote numbers, or redoing over half the doc, rebuild everything.
 
 ### 5.4. Desktop IPC & File Access
 
