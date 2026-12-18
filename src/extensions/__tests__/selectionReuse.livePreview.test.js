@@ -313,13 +313,16 @@ describe('full rebuild paths unchanged', () => {
         const n = s.update({ changes: { from: at0, insert: '**x** ' }, selection: { anchor: P.em } }).state;
         expectSameDecos(n, mkFresh(n));
     });
-    it('doc change may walk the whole tree (not bound to touched blocks)', () => {
+    // Replaced: the old test demanded a whole-document walk on a doc change, which is the cost B11 removed (and it
+    // only held because this fixture has no final newline). What must hold is the contract: the result stays equal
+    // to a fresh build wherever the edit lands in this rich fixture, with or without moving the selection.
+    it('doc change at many offsets (every kind of block) equals a fresh build', () => {
         const s = mkState(DOC, exts, P.em);
-        const Tree = syntaxTree(s).constructor;
-        const spy = vi.spyOn(Tree.prototype, 'iterate');
-        s.update({ changes: { from: 0, insert: 'x' } }).state;
-        const whole = spy.mock.calls.some((c) => c[0]?.from === 0 && c[0]?.to >= DOC.length);
-        spy.mockRestore();
-        expect(whole).toBe(true);
+        for (let i = 0; i <= DOC.length; i += 5) {
+            const n = s.update({ changes: { from: i, insert: i % 2 ? 'x' : '\n' } }).state;
+            expectSameDecos(n, mkFresh(n), `insert at ${i}`);
+            const m = s.update({ changes: { from: i, to: Math.min(DOC.length, i + 3) }, selection: { anchor: P.last } }).state;
+            expectSameDecos(m, mkFresh(m), `delete at ${i} + selection`);
+        }
     });
 });

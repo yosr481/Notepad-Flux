@@ -3,7 +3,7 @@ import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder, StateField } from "@codemirror/state";
 import { BulletWidget, CheckboxWidget, TableWidget, HRWidget, TextSpanWidget } from "./widgets";
 import { isCursorTouching, isCursorOnLine } from "./selection";
-import { isUnresolvedReference, insideLinkLabel } from "./linkDefs";
+import { isUnresolvedReference, insideLinkLabel, resolveLinkDefs } from "./linkDefs";
 import { buildTableData } from "./tableCells";
 import { resolveFootnotes } from "./footnotes";
 import { HIGHLIGHT } from "./highlight";
@@ -396,54 +396,135 @@ export const buildDecorations = (state, range) => {
 };
 
 
-// Warm resolveFootnotes' own result cache (doc + tree keyed; the node walk is the shared index) so a later
-// selection-only move that un-touches a table needs no resolve pass. Without it selectionReuse.livePreview's table cases fail.
-const fullBuild = (state) => {
-    resolveFootnotes(state);
-    return buildDecorations(state);
+// The Document's child blocks as { tree, from, to }, read off the raw tree (no SyntaxNode per block).
+const topBlocks = (tree, start = 0, out = []) => {
+    tree.children.forEach((child, i) => {
+        const from = start + tree.positions[i];
+        if (child.type.isAnonymous && child.children) topBlocks(child, from, out);
+        else out.push({ tree: child, from, to: from + child.length });
+    });
+    return out;
 };
 
-// ponytail: doc/tree changes rebuild every decoration; selection-only moves redo just the touched blocks.
-// Fine for notepad-sized docs (tens of KB), add viewport windowing back if large files jank.
+const isReparsed = (tr) => tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state);
+
+// What decorations read from outside their own top-level block: link definitions, and footnote numbers (in table
+// cells). Resolving on every parse also keeps both caches warm for selection-only moves.
+const readContext = (state) => ({ defs: resolveLinkDefs(state), notes: resolveFootnotes(state) });
+const contextField = StateField.define({
+    create: readContext,
+    update: (value, tr) => isReparsed(tr) ? readContext(tr.state) : value,
+});
+
+const sameContext = (a, b, changes) =>
+    a.defs.size === b.defs.size && [...a.defs].every(([label, def]) => b.defs.get(label)?.url === def.url)
+    && a.notes.labelled.size === b.notes.labelled.size
+    && [...a.notes.labelled].every(([label, note]) => b.notes.labelled.get(label)?.number === note.number)
+    && a.notes.inline.size === b.notes.inline.size
+    && [...a.notes.inline].every(([from, note]) => b.notes.inline.get(changes.mapPos(from, 1))?.number === note.number);
+
+// The top-level blocks a doc or tree change cannot have altered, as { before, after, tail }: how many leading
+// blocks are kept, and how many after the edit, not counting the last `tail` blocks of the doc.
+// A kept block is the same Tree object at the same (shifted) place, which the incremental parser only gives for
+// unchanged text, and is off the edited lines. (Nested code parses can be patched into a shared Tree object later,
+// but they are overlay mounts, which the walk in buildDecorations never enters.)
+// tail: the parser never reuses a block on a last line without a newline, nor a list or indented code block right
+// before the point where its reuse stops. So up to two unchanged blocks at the end come back as new Trees; they are
+// redone instead of ending the scan.
+const keptBlocks = (oldBlocks, blocks, { startState, changes }) => {
+    let editFrom = Infinity, editTo = -1;
+    changes.iterChangedRanges((from, to) => { editFrom = Math.min(editFrom, from); editTo = Math.max(editTo, to); });
+    if (editTo >= 0) {
+        editFrom = startState.doc.lineAt(editFrom).from;
+        editTo = startState.doc.lineAt(editTo).to;
+    }
+    const shift = changes.newLength - changes.length;
+    const same = (a, b, offset) => a.tree === b.tree && a.from + offset === b.from;
+    const max = Math.min(oldBlocks.length, blocks.length);
+    const sameAfter = (i) => oldBlocks.at(-1 - i).from > editTo && same(oldBlocks.at(-1 - i), blocks.at(-1 - i), shift);
+    let before = 0, after = 0, tail = 0;
+    while (before < max && oldBlocks[before].to < editFrom && same(oldBlocks[before], blocks[before], 0)) before++;
+    while (tail < 2 && tail < max - before && !sameAfter(tail)) tail++;
+    while (tail + after < max - before && sameAfter(tail + after)) after++;
+    return { before, after, tail: after ? tail : 0 };
+};
+
+// Whole lines strictly between two neighbouring blocks (either may be missing: doc start / end).
+const linesBetween = (doc, prev, next) => ({
+    from: prev ? doc.lineAt(prev.to).to + 1 : 0,
+    to: next ? doc.lineAt(next.from).from - 1 : doc.length,
+});
+
+const selectedLines = ({ doc, selection }) => selection.ranges.map((r) => ({ from: doc.lineAt(r.from).from, to: doc.lineAt(r.to).to }));
+
+// The whole doc stays decorated, but an update only redoes the top-level blocks it can affect. The result always
+// equals a fresh buildDecorations(state); anything that can't be bounded to blocks is a full build.
+// ponytail: one run of blocks from the first edit to the last, so far-apart multi-cursor edits, or one huge
+// list/quote (edited, or last in the doc), still cost a full build. Match blocks per changed range if that drags.
 const livePreviewField = StateField.define({
     create(state) {
-        return fullBuild(state);
+        return buildDecorations(state);
     },
     update(decorations, transaction) {
+        const { startState, state, changes } = transaction;
         // syntaxTree comparison: the markdown parser is time-sliced, so on a long
         // doc the tail parses in a later transaction that carries no docChanged/
         // selection/effect flag. Without this check those lines keep their stale
         // (empty) decorations and never render as live preview.
-        const tree = syntaxTree(transaction.state);
-        if (transaction.docChanged || syntaxTree(transaction.startState) !== tree) {
-            return fullBuild(transaction.state);
+        const reparsed = isReparsed(transaction);
+        if (!reparsed && !transaction.selection) return decorations;
+
+        let blocks = topBlocks(syntaxTree(state));
+        let before = blocks.length; // blocks from here on sit `shift` further than in the old doc
+        const shift = changes.newLength - changes.length;
+        const drop = [], redo = []; // whole-line ranges: to clear in the old doc, to decorate in the new one
+        if (reparsed) {
+            const oldBlocks = topBlocks(syntaxTree(startState));
+            const kept = keptBlocks(oldBlocks, blocks, transaction);
+            before = kept.before;
+            // Two runs to redo: up to the kept blocks after the edit, and the tail past them.
+            const runs = (doc, all) => {
+                const end = all.length - kept.tail;
+                const edited = linesBetween(doc, all[before - 1], all[end - kept.after]);
+                return kept.tail ? [edited, linesBetween(doc, all[end - 1])] : [edited];
+            };
+            redo.push(...runs(state.doc, blocks));
+            const size = redo.reduce((sum, r) => sum + r.to - r.from, 0);
+            if (size * 2 > state.doc.length || !sameContext(startState.field(contextField), state.field(contextField), changes)) return buildDecorations(state);
+            drop.push(...runs(startState.doc, oldBlocks));
+            const end = blocks.length - kept.tail;
+            blocks = [...blocks.slice(0, before), ...blocks.slice(end - kept.after, end)];
         }
         if (transaction.selection) {
-            // Selection-only: re-decorate just the top-level blocks the old or new selection touches.
-            const { startState, state } = transaction;
-            // Touch test is line-widened: blocks indented 1-3 spaces start after the indent but reveal per line.
-            const touched = [];
-            for (let n = tree.topNode.firstChild; n; n = n.nextSibling) {
-                const lf = state.doc.lineAt(n.from).from, lt = state.doc.lineAt(n.to).to;
-                if (isCursorTouching(startState.selection, lf, lt) || isCursorTouching(state.selection, lf, lt)) {
-                    touched.push({ from: n.from, to: n.to });
+            // Kept blocks the old or new selection touches. Line-widened: blocks indented 1-3 spaces start
+            // after the indent but reveal per line.
+            const was = selectedLines(startState), now = selectedLines(state);
+            let lastTouched = -1;
+            blocks.forEach(({ from, to }, i) => {
+                const offset = i < before ? 0 : shift;
+                if (was.some((r) => r.from + offset <= to && r.to + offset >= from) || now.some((r) => r.from <= to && r.to >= from)) {
+                    const lines = { from: state.doc.lineAt(from).from, to: state.doc.lineAt(to).to };
+                    redo.push(lines);
+                    // Neighbours share one drop range, so the filter below stays cheap after a select-all.
+                    if (lastTouched === i - 1 && i && i !== before) drop.at(-1).to = lines.to - offset;
+                    else drop.push({ from: lines.from - offset, to: lines.to - offset });
+                    lastTouched = i;
                 }
-            }
-            if (!touched.length) return decorations;
-            const owned = (from) => touched.some((b) => from >= b.from && from <= b.to);
-            const add = [];
-            for (const b of touched) {
-                for (const it = buildDecorations(state, b).iter(); it.value; it.next()) {
-                    if (it.from >= b.from && it.from <= b.to) add.push(it.value.range(it.from, it.to));
-                }
-            }
-            return decorations.update({
-                filter: (from) => !owned(from), filterFrom: touched[0].from, filterTo: touched[touched.length - 1].to, add, sort: true,
             });
         }
-        return decorations;
+        if (!redo.length) return decorations;
+
+        const add = [];
+        for (const range of redo) {
+            if (range.from > range.to) continue;
+            for (const it = buildDecorations(state, range).iter(); it.value; it.next()) add.push(it.value.range(it.from, it.to));
+        }
+        drop.sort((a, b) => a.from - b.from);
+        return decorations.update({
+            filter: (from) => !drop.some((r) => from >= r.from && from <= r.to), filterFrom: drop[0].from, filterTo: drop.at(-1).to,
+        }).map(changes).update({ add, sort: true });
     },
-    provide: field => EditorView.decorations.from(field)
+    provide: (field) => [EditorView.decorations.from(field), contextField]
 });
 
 // --- Highlights (==text==) ---
