@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.4] — 2026-12-18
+
 ### Changed
 
 - Typing in large documents is faster: an edit now refreshes only the parts of the live preview it can affect.

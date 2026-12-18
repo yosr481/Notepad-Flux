@@ -1,7 +1,7 @@
 {
   "name": "notepad-flux",
   "private": true,
-  "version": "2.1.3",
+  "version": "2.1.4",
   "desktopName": "notepad-flux.desktop",
   "type": "module",
   "main": "dist-electron/main.js",
