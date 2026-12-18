@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Typing in large documents is faster: an edit now refreshes only the parts of the live preview it can affect.
 
+### Fixed
+
+- A file opened while the saved tabs were still loading no longer disappears from File > Recent.
+- The File > Recent submenu stays open when the mouse moves slowly from Recent into it.
+
 ## [2.1.3] — 2026-12-17
 
 ### Changed

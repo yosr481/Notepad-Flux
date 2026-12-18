@@ -429,8 +429,7 @@ await check('ERR-4', 'errors', 'long error toast stays inside a narrow window', 
 
 // recent
 await check('RECENT-1', 'recent', 'opened files are listed under File > Recent', async () => {
-    await win.getByText('File', { exact: true }).first().click()
-    await win.getByText('Recent', { exact: true }).hover()
+    await ui.openRecentMenu(win)
     const t = await win.evaluate(() => document.body.innerText)
     assert(t.includes('granted.md') && t.includes('crlf-bom.md'), 'recent list missing entries')
     await win.keyboard.press('Escape'); await win.mouse.click(600, 785)
@@ -439,11 +438,11 @@ await check('RECENT-2', 'recent', 'recent entry whose file is gone: confirm dial
     const gone = join(W, 'gone-soon.md'); writeFileSync(gone, 'bye\n')
     await ui.openViaDialog(app, win, gone); await waitFor(async () => (await ui.activeTitle(win)) === 'gone-soon.md', { what: 'open' })
     await win.keyboard.press('Control+w'); await sleep(400); rmSync(gone)
-    const openRecent = async () => { await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover(); await win.locator('[class*=submenu] >> text=gone-soon.md').first().click() }
+    const openRecent = async () => { await ui.openRecent(win, 'gone-soon.md') }
     await openRecent()
     await waitFor(() => win.getByText(/Pick a new location/).count(), { what: 'locate confirm' })
     await win.getByRole('button', { name: 'Cancel' }).click(); await sleep(400)
-    await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover()
+    await ui.openRecentMenu(win)
     assert(!(await win.evaluate(() => document.body.innerText)).includes('gone-soon.md'), 'entry still in Recent after Cancel')
     await win.keyboard.press('Escape'); await win.mouse.click(600, 785)
     assert(/read: missing .*gone-soon\.md/.test(logOf(U1)), 'no read: missing log')
@@ -453,7 +452,7 @@ await check('RECENT-4', 'recent', 'Locate... on the missing-file confirm opens t
     await ui.openViaDialog(app, win, gone); await waitFor(async () => (await ui.activeTitle(win)) === 'gone-two.md', { what: 'open' })
     await win.keyboard.press('Control+w'); await sleep(400); rmSync(gone)
     await app.evaluate(({ dialog }) => { globalThis.__picker = 0; dialog.showOpenDialog = async () => { globalThis.__picker++; return { canceled: true, filePaths: [] } } })
-    await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover(); await win.locator('[class*=submenu] >> text=gone-two.md').first().click()
+    await ui.openRecent(win, 'gone-two.md')
     await waitFor(() => win.getByText(/Pick a new location/).count(), { what: 'locate confirm' })
     assert(await app.evaluate(() => globalThis.__picker) === 0, 'picker opened before the user confirmed')
     await win.getByRole('button', { name: /Locate/ }).click()
@@ -464,10 +463,9 @@ await check('RECENT-3', 'recent', 'recent entry that now fails with a permission
     await ui.openViaDialog(app, win, f); await waitFor(async () => (await ui.activeTitle(win)) === 'perm-later.md', { what: 'open' })
     await win.keyboard.press('Control+w'); await sleep(400); chmodSync(f, 0)
     await ui.toastClear(win)
-    await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover()
-    await win.locator('[class*=submenu] >> text=perm-later.md').first().click()
+    await ui.openRecent(win, 'perm-later.md')
     await ui.waitToast(win, /Permission denied/)
-    await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover()
+    await ui.openRecentMenu(win)
     assert((await win.evaluate(() => document.body.innerText)).includes('perm-later.md'), 'entry was dropped')
     await win.keyboard.press('Escape'); await win.mouse.click(600, 785); chmodSync(f, 0o644)
 })
@@ -485,7 +483,7 @@ await check('DND-1', 'drag-drop', 'real file drop (CDP drag with native path) op
     assert(!prevText.includes('dropped A body'))
     assert((await ui.status(win)).includes('CRLF'), 'status EOL for dropped CRLF file')
     assert(/open: dropped .*dropped-a\.md/.test(logOf(U1)), 'no open: dropped log')
-    await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover()
+    await ui.openRecentMenu(win)
     assert((await win.evaluate(() => document.body.innerText)).includes('dropped-a.md'), 'not in Recent')
     await win.keyboard.press('Escape'); await win.mouse.click(600, 785)
     await ui.stubSave(app, join(W, 'x.md')); await ui.typeAtEnd(win, 'Q'); await win.keyboard.press('Control+s')
@@ -1911,8 +1909,7 @@ if (want('session')) try {
         const before = await ui.tabsInfo(win); const n0 = before.filter(t => t.title === 'alpha.md').length
         assert(n0 === 1, 'precondition: alpha.md restored exactly once, got ' + n0 + ' in ' + before.map(t => t.title).join(','))
         await win.locator('[class*=tabsList] > div', { hasText: 'my..notes.md' }).click(); await sleep(300)  // make another tab active
-        await win.getByText('File', { exact: true }).first().click(); await win.getByText('Recent', { exact: true }).hover()
-        await win.locator('[class*=submenu] >> text=alpha.md').first().click()
+        await ui.openRecent(win, 'alpha.md')
         // v1.4.1 dedupe: alpha.md is already open, so Recent focuses it and adds no copy
         await waitFor(async () => (await ui.activeTitle(win)) === 'alpha.md', { what: 'alpha.md focused from Recent' })
         eq((await ui.tabsInfo(win)).length, before.length, 'tab count changed: Recent opened a duplicate'); eq((await ui.tabsInfo(win)).filter(t => t.title === 'alpha.md').length, 1, 'alpha.md copies')
@@ -2145,6 +2142,50 @@ await check('ARGV-1', 'launch', 'launching with a .md path arg opens it in a tab
     } finally { await a1.close().catch(() => {}) }
 })
 } catch (e) { await scenarioCrashed('argv', e) } finally { await reap('argv') }
+
+// ---------------------------------------------------------------- scenario: File > Recent under a real pointer and during a slow session load
+if (want('recentmenu')) try {
+    const Ur = tmp('nf-rm-u-'), Wr = tmp('nf-rm-w-'); cleanup.push(Ur, Wr)
+    const RA = join(Wr, 'alpha.md'), RB = join(Wr, 'beta.md'); writeFileSync(RA, 'alpha\n'); writeFileSync(RB, 'beta\n')
+    let rr = await L(Ur)
+    await ui.openViaDialog(rr.app, rr.win, RA); await waitFor(async () => (await ui.activeTitle(rr.win)) === 'alpha.md', { what: 'alpha open' }); await sleep(1500)
+    await check('RECENT-MOUSE-1', 'recent', 'File > Recent: a pointer moving 1px at a time from the Recent row into the submenu keeps it open all the way (no dead strip), and the entry under it can be clicked', async () => {
+        const { app, win } = rr
+        await win.keyboard.press('Control+n'); await sleep(400)
+        assert((await ui.activeTitle(win)) !== 'alpha.md', 'precondition: another tab is active')
+        await ui.openRecentMenu(win)
+        const closed = await ui.slowPointerIntoSubmenu(win)
+        assert(closed.length === 0, 'submenu closed under the moving pointer at ' + closed.slice(0, 6).join(' ') + (closed.length > 6 ? ' ... (' + closed.length + ' px)' : ''))
+        await win.mouse.down(); await win.mouse.up()
+        await waitFor(async () => (await ui.activeTitle(win)) === 'alpha.md', { what: 'alpha.md focused by a plain mouse click on the entry the pointer reached' })
+    })
+    await ui.closeViaX(rr.app); await rr.app.close().catch(() => {})
+    // The saved session (stored key + alpha.md in Recent) is reloaded with a slow keyring decrypt (RACE-3s / CLOSE-LOAD mechanism),
+    // and a file is opened while that load is still running.
+    await check('RECENT-LOAD-1', 'recent', 'a file opened while the session load is still running is in File > Recent afterwards, ahead of the saved entries, and still there after a relaunch', async () => {
+        const { app, win } = await L(Ur, { settle: 0 })
+        try {
+            await app.evaluate(({ ipcMain, safeStorage }) => {
+                ipcMain.removeHandler('safe-storage-decrypt')
+                ipcMain.handle('safe-storage-decrypt', async (e, b64) => { await new Promise(r => setTimeout(r, 2500)); return (await safeStorage.decryptStringAsync(Buffer.from(b64, 'base64'))).result })
+            })
+            await win.reload({ waitUntil: 'domcontentloaded' })
+            await win.locator('.cm-content').waitFor({ timeout: 8000 })
+            await app.evaluate(() => { delete globalThis.__openArgs })
+            await ui.openViaDialog(app, win, RB)
+            // a reload can drop the first Ctrl+O (RACE-3s): main's dialog stub records __openArgs once the shortcut was handled
+            for (let n = 0; n < 40 && !(await app.evaluate(() => globalThis.__openArgs)); n++) { await win.keyboard.press('Control+o'); await sleep(150) }
+            await waitFor(async () => (await ui.tabsInfo(win)).some(t => t.title === 'beta.md'), { what: 'beta open' })
+            assert(!(await ui.tabsInfo(win)).some(t => t.title === 'alpha.md'), 'precondition: session load already finished (alpha.md restored), test would not exercise the race')
+            await waitFor(async () => (await ui.tabsInfo(win)).some(t => t.title === 'alpha.md'), { timeout: 15000, what: 'session load to finish' }); await sleep(500)
+            await ui.openRecentMenu(win); const names = await ui.recentNames(win); await win.keyboard.press('Escape'); await win.mouse.click(600, 785)
+            eq(names.slice(0, 2), ['beta.md', 'alpha.md'], 'Recent after the load: ' + JSON.stringify(names))
+            await sleep(1500); await ui.closeViaX(app)
+        } finally { await app.close().catch(() => {}) }
+        const r2 = await L(Ur)
+        try { await ui.openRecentMenu(r2.win); eq((await ui.recentNames(r2.win)).slice(0, 2), ['beta.md', 'alpha.md'], 'Recent after relaunch') } finally { await r2.app.close().catch(() => {}) }
+    })
+} catch (e) { await scenarioCrashed('recentmenu', e) } finally { await reap('recentmenu') }
 
 // ---------------------------------------------------------------- scenario: close while the session load is still running
 if (want('closeload')) try {

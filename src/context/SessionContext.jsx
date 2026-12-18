@@ -11,6 +11,9 @@ const ActionsContext = createContext();
 
 const KEY_UNAVAILABLE_WARNING = "The system keyring is locked, so saved tabs can't be opened. They are safe on disk. Unlock the keyring and restart Notepad Flux; until then, changes are kept only if you save them as files.";
 
+// Put an entry first in a Recent list: drop its older copy, cap at 20.
+const withRecent = (list, entry) => [entry, ...list.filter(f => f.filePath !== entry.filePath)].slice(0, 20);
+
 // Same-file key for a tab's path handle. Windows paths are case-insensitive and take
 // either slash; elsewhere the path must match exactly. null for no handle / web handles.
 const fileKey = (h) => {
@@ -149,7 +152,7 @@ export const SessionProvider = ({ children }) => {
 
             if (diskSession.keyUnavailable) {
                 setRestoreWarning(KEY_UNAVAILABLE_WARNING);
-                return;
+                return null;
             }
 
             // Calculate restoreWarning: count tabs with _decryptFailed
@@ -174,13 +177,15 @@ export const SessionProvider = ({ children }) => {
             if (diskSession.activeTabId) {
                 setActiveTabId(diskSession.activeTabId);
             }
-            if (diskSession.recentFiles) {
-                setRecentFiles(diskSession.recentFiles);
-            }
+            // Entries added before this load finished (state starts empty, so all of it is early) stay
+            // newest-first ahead of the disk ones, deduped and capped like addRecentFile.
+            const mergeRecent = (early) => [...early].reverse().reduce(withRecent, diskSession.recentFiles || []);
+            setRecentFiles(mergeRecent);
             if (diskSession.settings) {
                 setSettings(prev => ({ ...prev, ...diskSession.settings }));
             }
 
+            return mergeRecent(currentRecentFilesRef.current);
         };
 
         const loadAndSetupSession = async (diskSession) => {
@@ -317,7 +322,7 @@ export const SessionProvider = ({ children }) => {
                 const localTabs = currentTabsRef.current.filter(t =>
                     !(t.content === '' && t.isDirty !== true && t.filePath == null && t.fileHandle == null));
 
-                adoptSessionMeta(diskSession); // bumps nextTabId past every disk id (local ids are already below it)
+                const mergedRecent = adoptSessionMeta(diskSession); // bumps nextTabId past every disk id (local ids are already below it)
 
                 // On a collision the DISK tab takes a fresh id, not the local one: this window's
                 // editor, its cached views and any keystroke already in flight all refer to the local
@@ -348,7 +353,7 @@ export const SessionProvider = ({ children }) => {
                         tabs: mergedTabs,
                         metadata: {
                             activeTabId: activeId,
-                            recentFiles: diskSession.recentFiles || [],
+                            recentFiles: mergedRecent ?? (diskSession.recentFiles || []),
                             settings: diskSession.settings || {},
                             tabOrder: mergedTabs.map(t => t.id)
                         }
@@ -518,10 +523,7 @@ export const SessionProvider = ({ children }) => {
     }, [isPrimaryWindow, isSessionLoaded, saveTabDebounced]);
 
     const addRecentFile = useCallback((filePath, fileName, fileHandle = null) => {
-        setRecentFiles(prev => {
-            const filtered = prev.filter(f => f.filePath !== filePath);
-            return [{ filePath, fileName, fileHandle }, ...filtered].slice(0, 20);
-        });
+        setRecentFiles(prev => withRecent(prev, { filePath, fileName, fileHandle }));
     }, []);
 
     const removeRecentFile = useCallback((filePath) => {
