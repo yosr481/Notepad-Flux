@@ -1,6 +1,20 @@
+<div align="center">
+
+<img src="public/Logos/icon-256x256.png" alt="Notepad Flux logo" width="112" height="112">
+
 # Notepad Flux
 
-A minimal, lightweight markdown writing application inspired by the simplicity of Windows Notepad, but with powerful modern features.
+A small, fast markdown editor for Windows and Linux.<br>
+Write plain text and see it formatted as you type.
+
+[**Download**](https://github.com/yosr481/Notepad-Flux/releases/latest) · [Features](#key-features) · [Changelog](CHANGELOG.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="Docs/screenshots/editor-dark.png">
+  <img src="Docs/screenshots/editor-light.png" alt="Notepad Flux with a heading, a task list, a table and a quote, all formatted in place" width="820">
+</picture>
+
+</div>
 
 ## Download (Windows & Linux)
 
@@ -24,22 +38,6 @@ The app is designed to be fast and distraction-free. It combines the simplicity 
   - **Status Bar**: Simple information display.
   - **Tabs**: Support for multiple open files via a tabbed interface.
 - **Theming**: Built-in support for both Dark and Light modes.
-
-## Screenshots
-
-> Note: The images below are referenced from `Docs/screenshots/`.
-
-![Notepad Flux — Dark theme with tabs, status bar, and Markdown table/blockquote preview](Docs/screenshots/editor-dark-tables-blockquotes.png)
-
-Small demo in Dark theme showing multiple tabs, status bar, and live-rendered Markdown (tables and blockquotes).
-
-![Notepad Flux — Light theme window](Docs/screenshots/editor-light-window.png)
-
-Light theme look-and-feel with a minimal canvas and multiple windows.
-
-![Notepad Flux — Blank canvas in Dark theme](Docs/screenshots/editor-dark-blank.png)
-
-A distraction-free, blank canvas ready for writing in Dark mode.
 
 ## Technology Stack
 - **Frontend**: React + Vite
